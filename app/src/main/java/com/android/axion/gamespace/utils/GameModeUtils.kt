@@ -65,7 +65,7 @@ class GameModeUtils @Inject constructor(private val context: Context) {
         syncPerformanceBoost(mode == GameManager.GAME_MODE_PERFORMANCE)
     }
 
-    private fun syncPerformanceBoost(enable: Boolean) {
+    fun syncPerformanceBoost(enable: Boolean) {
         val resolver = context.contentResolver
         val perfByUser = Settings.System.getIntForUser(
             resolver,

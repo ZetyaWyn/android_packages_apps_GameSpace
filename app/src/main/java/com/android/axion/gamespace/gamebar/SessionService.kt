@@ -25,6 +25,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.content.SharedPreferences
+import android.media.AudioManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -33,6 +34,7 @@ import android.view.WindowManager
 import com.android.axion.platform.AxPlatformClient
 import dagger.hilt.android.AndroidEntryPoint
 import com.google.gson.Gson
+import com.android.axion.gamespace.R
 import com.android.axion.gamespace.data.AppSettings
 import com.android.axion.gamespace.data.GameSession
 import com.android.axion.gamespace.data.SystemSettings
@@ -56,6 +58,7 @@ class SessionService : Hilt_SessionService() {
     @Inject lateinit var brightnessInteractor: BrightnessInteractor
     @Inject lateinit var fpsInteractor: FpsInteractor
     @Inject lateinit var tileRepository: TileRepository
+    @Inject lateinit var networkBoostController: NetworkBoostController
     @Inject lateinit var gson: Gson
 
     private var currentPackage: String? = null
@@ -65,6 +68,7 @@ class SessionService : Hilt_SessionService() {
     private lateinit var platform: AxPlatformClient
     private lateinit var crosshairController: CrosshairController
     private lateinit var musicController: MusicController
+    private lateinit var launchTicker: GameLaunchTickerOverlay
 
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key != null && (
@@ -146,6 +150,7 @@ class SessionService : Hilt_SessionService() {
             musicController = musicController,
         )
         sidebar.onCreate()
+        launchTicker = GameLaunchTickerOverlay(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -197,13 +202,14 @@ class SessionService : Hilt_SessionService() {
         crosshairController.updateState()
 
         sidebar.onGameStart(packageName)
+        launchTicker.show(buildLaunchStatusLines(packageName), packageName)
 
         callListener.init()
         syncFpsTracking(packageName)
     }
 
     private fun syncFpsTracking(packageName: String? = currentPackage) {
-        if (packageName != null && (appSettings.fpsGraphEnabled || appSettings.showFps)) {
+        if (packageName != null) {
             fpsInteractor.start(packageName)
         } else {
             fpsInteractor.dispose(clearHistory = false)
@@ -218,13 +224,53 @@ class SessionService : Hilt_SessionService() {
         crosshairController.hideCrosshair()
         musicController.unregister()
 
+        launchTicker.dismiss()
         sidebar.onGameLeave()
         session.unregister()
         callListener.destroy()
         fpsInteractor.dispose(clearHistory = true)
+        networkBoostController.release()
+        tileRepository.syncSessionTiles()
+        gameModeUtils.syncPerformanceBoost(false)
         restoreAutoDnd()
 
         currentPackage = null
+    }
+
+    private fun buildLaunchStatusLines(packageName: String): List<String> {
+        val lines = mutableListOf<String>()
+        val preferred = settings.userGames.firstOrNull { it.packageName == packageName }?.mode
+            ?: GameModeUtils.defaultPreferredMode
+        lines += when (preferred) {
+            GameManager.GAME_MODE_PERFORMANCE -> getString(R.string.launch_status_wild_boost)
+            GameManager.GAME_MODE_BATTERY -> getString(R.string.launch_status_battery_mode)
+            else -> getString(R.string.launch_status_balanced)
+        }
+        lines += getString(R.string.launch_status_cleaning_apps)
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val isDndActive = dndEnabledByUs ||
+            (nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL &&
+                nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN)
+        if (isDndActive) {
+            lines += getString(R.string.launch_status_dnd)
+        }
+        if (appSettings.danmakuNotification) {
+            lines += getString(R.string.launch_status_popups_blocked)
+        }
+        if (appSettings.noAutoBrightness) {
+            lines += getString(R.string.launch_status_brightness_locked)
+        }
+        if (appSettings.noThreeScreenshot) {
+            lines += getString(R.string.launch_status_gesture_locked)
+        }
+        when (appSettings.ringerMode) {
+            AudioManager.RINGER_MODE_SILENT -> lines += getString(R.string.launch_status_ringer_silent)
+            AudioManager.RINGER_MODE_VIBRATE -> lines += getString(R.string.launch_status_ringer_vibrate)
+        }
+        if (appSettings.callsMode == 2) {
+            lines += getString(R.string.launch_status_calls_rejected)
+        }
+        return lines
     }
 
     private fun applyAutoDnd() {
@@ -256,6 +302,7 @@ class SessionService : Hilt_SessionService() {
         if (availableModes.contains(preferred)) {
             gameManager.setGameMode(app, preferred)
         }
+        gameModeUtils.syncPerformanceBoost(preferred == GameManager.GAME_MODE_PERFORMANCE)
     }
 
     override fun onDestroy() {

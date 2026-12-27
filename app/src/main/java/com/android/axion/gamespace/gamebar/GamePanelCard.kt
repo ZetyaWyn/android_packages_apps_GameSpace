@@ -119,7 +119,7 @@ fun GamePanelCard(
     val context = LocalContext.current
     val density = LocalDensity.current
     val screenWidthDp = LocalConfiguration.current.screenWidthDp.dp
-    val panelWidth = minOf(300.dp, (screenWidthDp - 92.dp).coerceAtLeast(250.dp))
+    val panelWidth = minOf(286.dp, (screenWidthDp - 92.dp).coerceAtLeast(246.dp))
 
     val initialMode = remember {
         fromSystemGameMode(gameModeUtils.activeGame?.mode ?: GameManager.GAME_MODE_STANDARD)
@@ -201,7 +201,7 @@ fun GamePanelCard(
                 .width(panelWidth)
                 .wrapContentHeight()
                 .onSizeChanged { cardHeightPx = it.height },
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(24.dp),
             elevation = CardDefaults.cardElevation(),
             colors = CardDefaults.cardColors(containerColor = panelContainerColor)
         ) {
@@ -266,6 +266,8 @@ fun GamePanelContent(
     onDismissPanel: () -> Unit = {},
 ) {
     var isEditing by remember { mutableStateOf(false) }
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var inNetworkPage by remember { mutableStateOf(false) }
 
     LaunchedEffect(isEditingApps) {
         if (isEditingApps) isEditing = false
@@ -300,64 +302,109 @@ fun GamePanelContent(
         return
     }
 
-    Column(
+    val fixedPanelHeight = resolvedMaxHeight.coerceAtMost(376.dp)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(max = resolvedMaxHeight)
-            .verticalScroll(scrollState)
-            .padding(top = if (isEditing) 4.dp else 12.dp, start = 12.dp, bottom = 12.dp, end = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .then(
+                if (isEditing) Modifier.heightIn(max = resolvedMaxHeight)
+                else Modifier.height(fixedPanelHeight)
+            ),
     ) {
         if (!isEditing) {
-            HeaderInfoBar(
-                modifier = Modifier.fillMaxWidth(),
-                headerExpanded = headerExpanded,
-                time = time,
-                currentMode = selectedMode,
-                onModeChange = onModeChange,
-                fpsInteractor = fpsInteractor,
-                onToggleExpand = onToggleExpand,
-                onEditClick = {
-                    tileRepository.onEditModeEntered()
-                    isEditing = true
-                },
-                tileRepository = tileRepository
-            )
-
-            if (tileRepository.isMusicPlayerVisible.value) {
-                MusicPlayerCard(
-                    musicController = musicController,
-                    onDismissPanel = onDismissPanel,
-                )
-            }
-
-            if (tileRepository.isBrightnessVisible.value || tileRepository.tiles.isNotEmpty()) {
-                PanelContent(
-                    interactor = interactor,
-                    tileRepository = tileRepository,
-                    currentMode = selectedMode,
-                    onEditClick = { isEditing = true },
-                    onTriggerTile = { tile ->
-                        if (tile.dismissPanelOnTrigger) {
-                            onDismissPanel()
-                            tileRepository.triggerAfterDismiss(tile)
-                        } else {
-                            tile.toggle()
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            if (crosshairEnabled) {
-                CrosshairSettingsCard(appSettings = appSettings)
-            }
-        } else {
-            TileEditPanel(
-                tileRepository = tileRepository,
-                onClose = { isEditing = false }
+            HyperOsTabTorchBackdrop(
+                selectedTab = selectedTab,
+                isWildBoost = selectedMode == GameMode.Performance,
+                modifier = Modifier.align(Alignment.TopStart),
             )
         }
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (!isEditing) {
+                HyperOsSlantedTabBar(
+                    selectedTab = selectedTab,
+                    isWildBoost = selectedMode == GameMode.Performance,
+                    onSelectTab = { selectedTab = it; inNetworkPage = false },
+                )
+            }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(scrollState)
+                .padding(top = if (isEditing) 4.dp else 6.dp, start = 9.dp, bottom = 10.dp, end = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (!isEditing) {
+                if (selectedTab == 0) {
+                    if (inNetworkPage) {
+                        NetworkBoostSubPage(
+                            isWildBoost = selectedMode == GameMode.Performance,
+                            tileRepository = tileRepository,
+                            onBack = { inNetworkPage = false },
+                        )
+                    } else {
+                    HeaderInfoBar(
+                        modifier = Modifier.fillMaxWidth(),
+                        headerExpanded = headerExpanded,
+                        time = time,
+                        currentMode = selectedMode,
+                        onModeChange = onModeChange,
+                        fpsInteractor = fpsInteractor,
+                        onToggleExpand = onToggleExpand,
+                        onEditClick = {
+                            tileRepository.onEditModeEntered()
+                            isEditing = true
+                        },
+                        tileRepository = tileRepository
+                    )
+
+                    BoostFeatureCardsRow(
+                        isWildBoost = selectedMode == GameMode.Performance,
+                        tileRepository = tileRepository,
+                        onOpenNetworkPage = { inNetworkPage = true },
+                    )
+
+                    if (tileRepository.tiles.isNotEmpty()) {
+                        PanelContent(
+                            interactor = interactor,
+                            tileRepository = tileRepository,
+                            currentMode = selectedMode,
+                            onEditClick = {
+                                tileRepository.onEditModeEntered()
+                                isEditing = true
+                            },
+                            onTriggerTile = { tile ->
+                                if (tile.dismissPanelOnTrigger) {
+                                    onDismissPanel()
+                                    tileRepository.triggerAfterDismiss(tile)
+                                } else {
+                                    tile.toggle()
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    if (crosshairEnabled) {
+                        CrosshairSettingsCard(appSettings = appSettings)
+                    }
+                    }
+                } else {
+                    MusicStudioTabContent(
+                        musicController = musicController,
+                        isWildBoost = selectedMode == GameMode.Performance,
+                        onDismissPanel = onDismissPanel,
+                    )
+                }
+            } else {
+                TileEditPanel(
+                    tileRepository = tileRepository,
+                    onClose = { isEditing = false }
+                )
+            }
+        }
+            }
     }
 }
 
@@ -370,29 +417,38 @@ fun PanelContent(
     onTriggerTile: (TileAction) -> Unit = { it.toggle() },
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val tiles = tileRepository.tiles
+    val moreToolsLabel = stringResource(R.string.tile_more_tools)
+    val moreToolsTile = remember(moreToolsLabel, onEditClick) {
+        FixedActionTile(
+            id = "__more_tools__",
+            label = moreToolsLabel,
+            icon = R.drawable.ic_more_tools,
+            category = TileCategory.GAMING,
+            action = onEditClick,
+        )
+    }
     val tilesPerPage = 8
-    val pages by remember {
-        derivedStateOf { tiles.chunked(tilesPerPage) }
+    val pages by remember(moreToolsTile) {
+        derivedStateOf {
+            val combined = buildList {
+                val page1Tiles = tiles.take(7)
+                addAll(page1Tiles)
+                add(moreToolsTile)
+                if (tiles.size > 7) {
+                    addAll(tiles.drop(7))
+                }
+            }
+            combined.chunked(tilesPerPage)
+        }
     }
     val pagerState = rememberPagerState { pages.size }
 
     Column(
         modifier = modifier.padding(start = 4.dp, end = 4.dp, bottom = 0.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        if (tileRepository.isBrightnessVisible.value) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp))
-                    .padding(start = 8.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                BrightnessSlider(interactor = interactor)
-            }
-        }
-
         if (pages.isNotEmpty()) {
             val isSingleRowGrid = tiles.size <= 4
             HorizontalPager(
@@ -413,11 +469,11 @@ fun PanelContent(
                             if (isSingleRowGrid) {
                                 Modifier.wrapContentHeight()
                             } else {
-                                Modifier.height(168.dp)
+                                Modifier.height(112.dp)
                             }
                         )
                         .padding(horizontal = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top)
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Top)
                 ) {
                     pageTiles.chunked(4).forEach { rowTiles ->
                         Row(
@@ -478,7 +534,7 @@ fun PanelContent(
 @Composable
 fun HeaderInfoBar(
     modifier: Modifier = Modifier,
-    headerExpanded: Boolean = true,
+    headerExpanded: Boolean = false,
     time: String,
     currentMode: GameMode,
     onModeChange: (GameMode) -> Unit,
@@ -487,81 +543,17 @@ fun HeaderInfoBar(
     onEditClick: () -> Unit,
     tileRepository: TileRepository
 ) {
-    val batteryInfo = rememberBatteryInfo()
-    val batteryLevel = batteryInfo.level
-    val temp = batteryInfo.temperatureC.toInt()
-
-    val modeColor = when (currentMode) {
-        GameMode.Performance -> Color(0xFFD32F2F)
-        GameMode.PowerSave -> Color(0xFF388E3C)
-        GameMode.Balanced -> Color(0xFFEF6C00)
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .animateContentSize(
-                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
-            )
-            .background(
-                color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(12.dp)
-            )
-            .padding(
-                top = if (headerExpanded) 12.dp else 8.dp,
-                bottom = if (headerExpanded) 12.dp else 8.dp,
-                start = 12.dp,
-                end = 4.dp
-            )
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            TopRowHeader(
-                time = time,
-                headerExpanded = headerExpanded,
-                onToggleExpand = onToggleExpand,
-                onEditClick = onEditClick
-            )
-            InfoRow(
-                batteryInfo = batteryInfo,
-                currentMode = currentMode,
-                modeColor = modeColor
-            )
-        }
-
-        AnimatedVisibility(
-            visible = headerExpanded,
-            enter = fadeIn(
-                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()
-            ) + expandVertically(
-                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
-            ),
-            exit = fadeOut(
-                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()
-            ) + shrinkVertically(
-                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
-            )
-        ) {
-            Column {
-                if (tileRepository.isFpsGraphVisible.value) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    FpsGraph(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        interactor = fpsInteractor
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                GameModeSelector(
-                    selectedMode = currentMode,
-                    onModeSelected = onModeChange
-                )
-            }
-        }
-    }
+    WildBoostHeaderCard(
+        modifier = modifier,
+        headerExpanded = headerExpanded,
+        time = time,
+        currentMode = currentMode,
+        onModeChange = onModeChange,
+        fpsInteractor = fpsInteractor,
+        onToggleExpand = onToggleExpand,
+        onEditClick = onEditClick,
+        tileRepository = tileRepository,
+    )
 }
 
 @Composable
@@ -768,18 +760,6 @@ fun TileEditPanel(
         ) {
             Text(stringResource(R.string.panel_options), style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(8.dp))
-
-            SettingToggleRow(
-                title = stringResource(R.string.brightness_slider),
-                checked = tileRepository.isBrightnessVisible.value,
-                onCheckedChange = { tileRepository.setBrightnessEnabled(it) }
-            )
-
-            SettingToggleRow(
-                title = stringResource(R.string.fps_graph),
-                checked = tileRepository.isFpsGraphVisible.value,
-                onCheckedChange = { tileRepository.setFpsGraphEnabled(it) }
-            )
 
             SettingToggleRow(
                 title = stringResource(R.string.music_player_enabled_title),
@@ -1158,18 +1138,18 @@ fun TileButton(
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = modifier
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
                 alpha = if (isAvailable) 1f else 0.38f
             }
-            .height(80.dp),
+            .height(53.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(34.dp)
                 .clip(tileShape)
                 .background(bgColor)
                 .clickable(
@@ -1183,7 +1163,7 @@ fun TileButton(
                 painter = drawablePainter ?: painterResource(liveIcon),
                 contentDescription = liveLabel,
                 tint = if (drawablePainter != null && !isMonochrome) Color.Unspecified else fgColor,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(17.dp),
             )
         }
         Text(
@@ -1899,10 +1879,15 @@ fun rememberBatteryInfo(): BatteryInfo {
                     
                     val tempTenths = it.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)
                     val tempCelsius = tempTenths / 10f
+                    val status = it.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+                    val plugged = it.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+                    val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                        (status == BatteryManager.BATTERY_STATUS_FULL && plugged > 0)
                     
                     batteryInfo.value = BatteryInfo(
                         level = percentage,
-                        temperatureC = tempCelsius
+                        temperatureC = tempCelsius,
+                        isCharging = isCharging
                     )
                 }
             }
@@ -1923,10 +1908,15 @@ fun rememberBatteryInfo(): BatteryInfo {
             val percentage = if (level >= 0 && scale > 0) (level * 100 / scale) else -1
             val tempTenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)
             val tempCelsius = tempTenths / 10f
+            val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+            val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+            val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                (status == BatteryManager.BATTERY_STATUS_FULL && plugged > 0)
             
             batteryInfo.value = BatteryInfo(
                 level = percentage,
-                temperatureC = tempCelsius
+                temperatureC = tempCelsius,
+                isCharging = isCharging
             )
         }
         
@@ -1968,7 +1958,8 @@ data class AppInfo(
 
 data class BatteryInfo(
     val level: Int = -1,
-    val temperatureC: Float = 0f
+    val temperatureC: Float = 0f,
+    val isCharging: Boolean = false
 )
 
 @Composable
@@ -2412,9 +2403,9 @@ fun MusicPlayerCard(
         }
     }
 
-    val defaultAccent = MaterialTheme.colorScheme.primary
-    val defaultOnAccent = MaterialTheme.colorScheme.onPrimary
-    val defaultBackdrop = MaterialTheme.colorScheme.surfaceVariant
+    val defaultAccent = Color(0xFF3D7EFF)
+    val defaultOnAccent = Color.White
+    val defaultBackdrop = Color(0xFF282B30)
 
     var paletteColors by remember {
         mutableStateOf(MediaPaletteColors(defaultAccent, defaultOnAccent, defaultBackdrop))
@@ -2477,27 +2468,17 @@ fun MusicPlayerCard(
         livePositionMs
     }
 
-    val cardShape = RoundedCornerShape(16.dp)
+    val cardShape = RoundedCornerShape(14.dp)
     val hasArtwork = hasActiveMedia && albumArt != null
-    val titleColor = if (hasArtwork) Color.White else MaterialTheme.colorScheme.onSurface
-    val subtitleColor = if (hasArtwork) {
-        Color.White.copy(alpha = 0.74f)
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val transportTint = if (hasArtwork) Color.White else MaterialTheme.colorScheme.onSurface
+    val titleColor = Color.White
+    val subtitleColor = Color(0xFF9EA4B0)
+    val transportTint = Color.White
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .background(backdropColor)
-            .border(
-                width = 1.dp,
-                color = if (hasArtwork) accentColor.copy(alpha = 0.32f)
-                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                shape = cardShape,
-            ),
+            .background(backdropColor),
     ) {
         if (hasArtwork && albumArt != null) {
             val artBitmap = remember(albumArt) { albumArt!!.asImageBitmap() }
@@ -2528,10 +2509,10 @@ fun MusicPlayerCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    start = 10.dp,
-                    end = 10.dp,
-                    top = 10.dp,
-                    bottom = if (!seekExpanded && hasActiveMedia && durationMs > 0L) 7.dp else 10.dp,
+                    start = 9.dp,
+                    end = 9.dp,
+                    top = 6.dp,
+                    bottom = if (!seekExpanded && hasActiveMedia && durationMs > 0L) 5.dp else 6.dp,
                 ),
         ) {
             Row(
@@ -2540,7 +2521,7 @@ fun MusicPlayerCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(36.dp)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,

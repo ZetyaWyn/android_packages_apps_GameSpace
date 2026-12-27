@@ -478,26 +478,11 @@ class GameSidebar(
         )
 
         val density = LocalDensity.current
-        val barTopPx = gameBarLayoutParam.y
-        val barTopDp = with(density) { barTopPx.toDp() }
-        val navBottomDp = with(density) {
-            context.resources.getDimensionPixelSize(
-                com.android.internal.R.dimen.navigation_bar_height
-            ).toDp()
-        }
-        val screenHeightDp = with(density) { safeHeight.toDp() }
-        val spaceBelow = (screenHeightDp - barTopDp - navBottomDp - 16.dp).coerceAtLeast(0.dp)
-        val spaceAbove = (barTopDp - navBottomDp - 16.dp).coerceAtLeast(0.dp)
-        val bottomAligned = spaceBelow < 240.dp && spaceAbove > spaceBelow
-        val panelMaxHeight = (if (bottomAligned) spaceAbove else spaceBelow).coerceIn(240.dp, 520.dp)
-        val alignment = when {
-            bottomAligned && circleOnLeft -> Alignment.BottomStart
-            bottomAligned && !circleOnLeft -> Alignment.BottomEnd
-            !bottomAligned && circleOnLeft -> Alignment.TopStart
-            else -> Alignment.TopEnd
-        }
+        val fullHeightDp = with(density) { wm.maximumWindowMetrics.bounds.height().toDp() }
+        val panelMaxHeight = (fullHeightDp - 24.dp).coerceIn(300.dp, 540.dp)
+        val alignment = if (circleOnLeft) Alignment.CenterStart else Alignment.CenterEnd
         val transformOriginX = if (circleOnLeft) 0f else 1f
-        val transformOriginY = if (bottomAligned) 1f else 0f
+        val transformOriginY = 0.5f
 
         Box(
             modifier = Modifier
@@ -508,14 +493,13 @@ class GameSidebar(
                 ) { if (!dismissing) requestDismissPanel() },
             contentAlignment = alignment,
         ) {
-            val edgePadding = if (bottomAligned) navBottomDp + 8.dp else barTopDp
             Box(
                 modifier = Modifier
                     .padding(
-                        start = 12.dp,
-                        end = 12.dp,
-                        top = if (!bottomAligned) edgePadding else 0.dp,
-                        bottom = if (bottomAligned) edgePadding else 0.dp,
+                        start = 10.dp,
+                        end = 10.dp,
+                        top = 12.dp,
+                        bottom = 12.dp,
                     )
                     .graphicsLayer {
                         translationX = slideOffset
@@ -577,8 +561,13 @@ class GameSidebar(
     private fun updateScreenMetrics() {
         val bounds = wm.maximumWindowMetrics.bounds
         halfWidth = bounds.width() / 2
-        safeArea = context.statusbarHeight + (4 * context.resources.displayMetrics.density).toInt()
-        safeHeight = bounds.height() - safeArea
+        val isLandscape = bounds.width() > bounds.height()
+        safeArea = if (isLandscape) {
+            (8 * context.resources.displayMetrics.density).toInt()
+        } else {
+            context.statusbarHeight + (4 * context.resources.displayMetrics.density).toInt()
+        }
+        safeHeight = (bounds.height() - safeArea).coerceAtLeast(safeArea)
     }
 
     private fun initActions() {

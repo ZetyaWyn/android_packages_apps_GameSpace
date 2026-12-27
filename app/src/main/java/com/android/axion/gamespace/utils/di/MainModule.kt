@@ -26,6 +26,7 @@ import com.android.axion.gamespace.data.AppSettings
 import com.android.axion.gamespace.data.GameSession
 import com.android.axion.gamespace.data.SystemSettings
 import com.android.axion.gamespace.gamebar.brightness.*
+import com.android.axion.gamespace.gamebar.NetworkBoostController
 import com.android.axion.gamespace.gamebar.fps.FpsInteractor
 import com.android.axion.gamespace.gamebar.tiles.TileRepository
 import com.android.axion.gamespace.utils.GameModeUtils
@@ -83,9 +84,15 @@ object MainModule {
         
     @Provides
     @Singleton
+    fun provideNetworkBoostController(@ApplicationContext context: Context): NetworkBoostController =
+        NetworkBoostController(context)
+
+    @Provides
+    @Singleton
     fun provideTileRepository(
         @ApplicationContext context: Context,
         appSettings: AppSettings,
         systemSettings: SystemSettings,
-    ): TileRepository = TileRepository(context, appSettings, systemSettings)
+        networkBoostController: NetworkBoostController,
+    ): TileRepository = TileRepository(context, appSettings, systemSettings, networkBoostController)
 }

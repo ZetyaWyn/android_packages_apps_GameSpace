@@ -41,11 +41,11 @@ class AppSettings @Inject constructor(private val context: Context) {
     }
 
     var x
-        get() = db.getInt("offset_x", wm.maximumWindowMetrics.bounds.width() / 2)
+        get() = db.getInt("offset_x", -1)
         set(point) = db.edit().putInt("offset_x", point).apply()
 
     var y
-        get() = db.getInt("offset_y", context.statusbarHeight + 8.dp)
+        get() = db.getInt("offset_y", 10.dp)
         set(point) = db.edit().putInt("offset_y", point).apply()
 
     var showFps
@@ -101,7 +101,7 @@ class AppSettings @Inject constructor(private val context: Context) {
         set(value) = db.edit().putInt(KEY_ICON_IDLE_ALPHA, value).apply()
 
     var autoDnd: Boolean
-        get() = db.getBoolean(KEY_AUTO_DND, false)
+        get() = db.getBoolean(KEY_AUTO_DND, true)
         set(value) = db.edit().putBoolean(KEY_AUTO_DND, value).apply()
 
     var activeGamePackage: String? = null

@@ -41,6 +41,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import com.android.axion.gamespace.R
 import com.android.axion.gamespace.data.AppSettings
 import com.android.axion.gamespace.data.SystemSettings
+import com.android.axion.gamespace.gamebar.NetworkBoostController
 import com.android.axion.gamespace.settings.SettingsActivity
 import com.android.axion.platform.AxFeatureState
 import com.android.axion.platform.AxPlatformClient
@@ -222,6 +223,7 @@ class TileRepository @Inject constructor(
     private val context: Context,
     private val appSettings: AppSettings,
     private val systemSettings: SystemSettings,
+    private val networkBoostController: NetworkBoostController,
 ) {
     private lateinit var platform: AxPlatformClient
     private var localGamingTiles: List<TileAction> = emptyList()
@@ -317,6 +319,47 @@ class TileRepository @Inject constructor(
     val isFpsGraphVisible: MutableState<Boolean> = mutableStateOf(appSettings.fpsGraphEnabled)
     val isMusicPlayerVisible: MutableState<Boolean> = mutableStateOf(appSettings.musicPlayerEnabled)
     val isQuickStartAppsVisible: MutableState<Boolean> = mutableStateOf(appSettings.quickStartAppsEnabled)
+    val isWifiBoostEnabled: MutableState<Boolean> = mutableStateOf(false)
+    val isSyncBoostEnabled: MutableState<Boolean> = mutableStateOf(false)
+    val isNetworkBoostEnabled: MutableState<Boolean> = mutableStateOf(false)
+
+    fun toggleWifiBoost(): Boolean {
+        val actual = networkBoostController.setWifiBoostEnabled(!networkBoostController.isWifiBoostEnabled)
+        isWifiBoostEnabled.value = actual
+        isNetworkBoostEnabled.value = networkBoostController.isEnabled
+        return actual
+    }
+
+    fun toggleSyncBoost(): Boolean {
+        val actual = networkBoostController.setSyncBoostEnabled(!networkBoostController.isSyncBoostEnabled)
+        isSyncBoostEnabled.value = actual
+        isNetworkBoostEnabled.value = networkBoostController.isEnabled
+        return actual
+    }
+
+    fun toggleNetworkBoost(): Boolean {
+        val next = !networkBoostController.isEnabled
+        val actual = networkBoostController.setEnabled(next)
+        isWifiBoostEnabled.value = networkBoostController.isWifiBoostEnabled
+        isSyncBoostEnabled.value = networkBoostController.isSyncBoostEnabled
+        isNetworkBoostEnabled.value = actual
+        return actual
+    }
+
+    fun triggerMemoryBoost(): Long {
+        val freedMb = try {
+            AxMemoryManager.releaseMemory()
+        } catch (_: Exception) {
+            -1L
+        }
+        val msg = if (freedMb > 0) {
+            "${context.getString(R.string.boost_memory)} (${freedMb}MB freed)"
+        } else {
+            context.getString(R.string.boost_memory)
+        }
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        return freedMb
+    }
 
     fun onSessionStarted(platform: AxPlatformClient) {
         ensureInitialized(platform)
@@ -410,6 +453,9 @@ class TileRepository @Inject constructor(
 
     fun syncSessionTiles() {
         crosshairTileRef?.state?.value = appSettings.crosshairEnabled
+        isWifiBoostEnabled.value = networkBoostController.isWifiBoostEnabled
+        isSyncBoostEnabled.value = networkBoostController.isSyncBoostEnabled
+        isNetworkBoostEnabled.value = networkBoostController.isEnabled
         val locked = Settings.Secure.getIntForUser(
             context.contentResolver,
             KEY_GESTURE_LOCK,
@@ -883,38 +929,6 @@ class TileRepository @Inject constructor(
             )
         }
 
-        add(
-            ToggleableTile(
-                id = "fps_info",
-                label = context.getString(R.string.tile_fps_info),
-                icon = R.drawable.materialsymbols_ic_bar_chart_rounded_filled,
-                category = TileCategory.GAMING,
-                state = mutableStateOf(appSettings.showFps),
-                setter = { appSettings.showFps = it },
-            )
-        )
-
-        add(
-            FixedActionTile(
-                id = "boost_memory",
-                label = context.getString(R.string.tile_boost_memory),
-                icon = R.drawable.materialsymbols_ic_speed_rounded_filled,
-                category = TileCategory.GAMING,
-                action = {
-                    val freedMb = try {
-                        AxMemoryManager.releaseMemory()
-                    } catch (_: Exception) {
-                        -1L
-                    }
-                    val msg = if (freedMb > 0) {
-                        "${context.getString(R.string.boost_memory)} (${freedMb}MB freed)"
-                    } else {
-                        context.getString(R.string.boost_memory)
-                    }
-                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                },
-            )
-        )
 
         add(
             ToggleableTile(
@@ -960,17 +974,15 @@ class TileRepository @Inject constructor(
         )
 
         private val DEFAULT_PREFERRED_ORDER = listOf(
-            AxPlatformFeature.SCREEN_RECORD,
             AxPlatformFeature.SCREENSHOT,
-            "notification",
+            AxPlatformFeature.SCREEN_RECORD,
             AxPlatformFeature.ZEN,
+            "notification",
             "gesture_lock",
             "crosshair",
-            "bypass_charge",
-            "boost_memory",
-            "touch_boost",
-            "fps_info",
             "stay_awake",
+            "bypass_charge",
+            "touch_boost",
             AxPlatformFeature.RINGER_MODE,
             AxPlatformFeature.WIFI,
             AxPlatformFeature.BLUETOOTH,

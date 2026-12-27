@@ -117,7 +117,7 @@ class FpsInteractor @Inject constructor(private val context: Context) {
                             _dynamicMaxFps.value = maxOf(peak, maxRefreshRate).coerceAtLeast(30f)
                         }
                     }
-                    delay(1000L)
+                    delay(if (registeredTaskId == -1) 300L else 500L)
                 }
             }
         }
